@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Maps Business Extractor</title>
+    <meta name="description"
+        content="Extract business information from Google Maps using official Places API. Search by keyword and location, export to CSV, Excel, or Google Sheets.">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/custom.css">
+</head>
+
+<body class="bg-slate-950 text-slate-200 font-sans min-h-screen">
+
+    <!-- ─── Loading Overlay ─── -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <div class="spinner mb-4"></div>
+        <p id="loadingText" class="text-lg font-semibold text-white mb-3">Searching...</p>
+        <div class="w-72 bg-slate-800 rounded-full h-2.5 mb-2">
+            <div id="progressBar" class="progress-bar-inner" style="width: 0%"></div>
+        </div>
+        <p id="progressText" class="text-sm text-slate-400"></p>
+    </div>
+
+    <!-- ─── Google Sheet Modal ─── -->
+    <div id="sheetModal" class="modal-backdrop hidden">
+        <div class="glass-card p-8 w-full max-w-md mx-4">
+            <h3 class="text-xl font-bold text-white mb-2">Save to Google Sheet</h3>
+            <p class="text-slate-400 text-sm mb-5">Enter your email to share the Google Sheet with you.</p>
+            <input type="email" id="sheetEmail" placeholder="your.email@gmail.com"
+                class="w-full px-4 py-3 bg-slate-900 border border-indigo-800/50 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent mb-4">
+            <div class="flex gap-3 justify-end">
+                <button id="sheetCancelBtn"
+                    class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition-colors">
+                    Cancel
+                </button>
+                <button id="sheetSaveBtn"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors btn-glow">
+                    Save & Share
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── Header ─── -->
+    <header class="border-b border-indigo-900/30 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <!-- Logo Icon -->
+                <div
+                    class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white tracking-tight">Google Maps Business Extractor</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Extract business data using official Google Places
+                        API</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span
+                    class="px-3 py-1 text-xs font-medium bg-indigo-950 text-indigo-300 rounded-full border border-indigo-800/40">
+                    v1.0
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ─── Demo Mode Banner ─── -->
+    <div id="demoBanner" class="bg-indigo-950 border-b border-amber-500/20 text-indigo-300 text-xs py-2.5 px-4 text-center hidden backdrop-blur-xl transition-all">
+        <span class="font-bold text-amber-400">⚠️ Demo / Mock Mode Active:</span> The Google Maps API key in `.env` is invalid or expired. The application is automatically generating realistic mock data so you can test all features (downloads, sheets, sorting, etc.)!
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- ─── Search Section ─── -->
+        <section class="glass-card p-6 sm:p-8 mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <h2 class="text-lg font-semibold text-white">Search Businesses</h2>
+                </div>
+                
+                <!-- Mode Toggle Selector -->
+                <div class="flex items-center gap-1 bg-slate-950 border border-indigo-900/40 rounded-xl p-1 w-fit self-end sm:self-auto shadow-inner">
+                    <button type="button" id="modeLiveBtn" class="px-4 py-1.5 text-xs font-bold rounded-lg transition-all bg-indigo-600 text-white shadow-md shadow-indigo-500/10" title="Uses GOOGLE_API_KEY from your .env file">
+                        Live API Mode
+                    </button>
+                    <button type="button" id="modeDemoBtn" class="px-4 py-1.5 text-xs font-bold rounded-lg transition-all bg-slate-900 hover:bg-slate-800 text-slate-400" title="Simulates high-quality results if API key is invalid or expired">
+                        Demo / Mock Mode
+                    </button>
+                </div>
+            </div>
+
+            <form id="searchForm" class="flex flex-col sm:flex-row gap-4">
+                <div class="flex-1">
+                    <label for="keyword" class="block text-sm font-medium text-slate-400 mb-1.5">Business
+                        Keyword</label>
+                    <input type="text" id="keyword" placeholder="e.g. Indian Grocery Store, Coffee Shop, Gym..."
+                        class="w-full px-4 py-3 bg-slate-900/80 border border-indigo-800/40 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                </div>
+                <div class="flex-1">
+                    <label for="location" class="block text-sm font-medium text-slate-400 mb-1.5">Location</label>
+                    <input type="text" id="location" placeholder="e.g. Australia, New York, London..."
+                        class="w-full px-4 py-3 bg-slate-900/80 border border-indigo-800/40 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                </div>
+                <div class="flex items-end">
+                    <button type="submit" id="searchBtn"
+                        class="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all btn-glow shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <span id="searchBtnText">Search</span>
+                    </button>
+                </div>
+            </form>
+
+            <p class="text-xs text-slate-500 mt-3 flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Returns up to 100 unique results per search. Uses official Google Places API (New).
+            </p>
+        </section>
+
+        <!-- ─── Results Section ─── -->
+        <section id="resultsSection" class="glass-card p-6 sm:p-8">
+
+            <!-- Results Header -->
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                <div class="flex items-center gap-3">
+                    <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    <h2 class="text-lg font-semibold text-white">Results</h2>
+                    <span id="totalBadge"
+                        class="px-3 py-0.5 text-xs font-semibold bg-indigo-950 text-indigo-300 rounded-full border border-indigo-800/40">
+                        0 results
+                    </span>
+                </div>
+
+                <!-- Filter -->
+                <div class="w-full sm:w-64">
+                    <input type="text" id="filterInput" placeholder="Filter results..."
+                        class="w-full px-3 py-2 bg-slate-900/80 border border-indigo-800/40 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap gap-3 mb-6">
+                <button id="btnCSV"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 opacity-40 pointer-events-none">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Download CSV
+                </button>
+                <button id="btnExcel"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 opacity-40 pointer-events-none">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Download Excel
+                </button>
+                <button id="btnSheet"
+                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 opacity-40 pointer-events-none">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Save to Google Sheet
+                </button>
+                <button id="btnClear"
+                    class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 opacity-40 pointer-events-none">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    Clear
+                </button>
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="text-center py-16">
+                <svg class="w-16 h-16 mx-auto text-slate-700 mb-4" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                        d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                        d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <h3 class="text-lg font-semibold text-slate-500 mb-1">No Results Yet</h3>
+                <p class="text-sm text-slate-600">Search for a business keyword and location to get started.</p>
+            </div>
+
+            <!-- Data Table -->
+            <div id="tableWrapper" class="hidden">
+                <div class="table-container rounded-xl border border-indigo-900/30">
+                    <table class="w-full text-sm text-left">
+                        <thead>
+                            <tr class="bg-indigo-950/80 text-indigo-300 text-xs uppercase tracking-wider">
+                                <th class="px-4 py-3 text-center w-14">#</th>
+                                <th class="px-4 py-3">Business Name</th>
+                                <th class="px-4 py-3">Address</th>
+                                <th class="px-4 py-3">Phone</th>
+                                <th class="px-4 py-3">Website</th>
+                                <th class="px-4 py-3 text-center">Rating</th>
+                                <th class="px-4 py-3 text-center">Reviews</th>
+                                <th class="px-4 py-3 text-center">Map</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultsBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Pagination -->
+            <div id="paginationWrapper" class="hidden"></div>
+        </section>
+    </main>
+
+    <!-- ─── Footer ─── -->
+    <footer class="border-t border-indigo-900/20 mt-12 py-6 text-center text-xs text-slate-600">
+        <p>Google Maps Business Extractor &mdash; Built with FastAPI &amp; Tailwind CSS</p>
+        <p class="mt-1">Uses official Google Places API. Not affiliated with Google.</p>
+    </footer>
+
+    <!-- App Script -->
+    <script src="/static/js/app.js"></script>
+</body>
+
+</html>

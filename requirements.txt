@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+requests
+pandas
+gspread
+oauth2client
+python-multipart
+jinja2
+python-dotenv
+openpyxl
